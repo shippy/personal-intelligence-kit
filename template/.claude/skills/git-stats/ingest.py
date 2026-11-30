@@ -104,6 +104,7 @@ def run_git_log(
     since: str | None,
     until: str | None,
     fixed_strings: bool = False,
+    ignore_case: bool = False,
 ) -> list[dict[str, Any]]:
     """Run git log for a repo and return parsed commit dicts.
 
@@ -122,6 +123,8 @@ def run_git_log(
         ]
         if fixed_strings:
             cmd.append("--fixed-strings")
+        if ignore_case:
+            cmd.append("--regexp-ignore-case")
         if since:
             cmd.append(f"--since={since}")
         if until:
@@ -280,7 +283,9 @@ def main() -> int:
             commits = run_git_log(repo, authors, since, until)
             # --author is a substring match; keep only exact agent names or emails.
             commits += [
-                c for c in run_git_log(repo, agents, since, until, fixed_strings=True)
+                c for c in run_git_log(
+                    repo, agents, since, until, fixed_strings=True, ignore_case=True
+                )
                 if is_git_agent(c["author_name"], c["author_email"], agents)
             ]
             # A commit can match more than one pattern; keep the first copy.

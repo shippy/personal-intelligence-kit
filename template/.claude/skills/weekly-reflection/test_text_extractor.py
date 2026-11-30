@@ -33,9 +33,9 @@ def test_sent_mail_is_not_a_draft():
     assert not TextExtractor._is_draft(_msg(["/m/[Gmail]/Sent Mail/cur/1"]), DRAFTS)
 
 
-def test_message_also_filed_outside_drafts_is_not_a_draft():
-    files = ["/m/[Gmail]/Drafts/cur/1", "/m/[Gmail]/All Mail/cur/1"]
-    assert not TextExtractor._is_draft(_msg(files), DRAFTS)
+def test_draft_also_filed_under_all_mail_is_a_draft():
+    files = ["/m/[Gmail]/All Mail/cur/1", "/m/[Gmail]/Drafts/cur/1"]
+    assert TextExtractor._is_draft(_msg(files), DRAFTS)
 
 
 def test_single_filename_string_from_old_notmuch():

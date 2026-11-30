@@ -276,10 +276,12 @@ class TextExtractor:
 
     @staticmethod
     def _is_draft(msg: dict, draft_folders) -> bool:
-        """True for an unsent draft: tagged ``draft``, or stored only in drafts folders.
+        """True for an unsent draft: tagged ``draft``, or with any copy in a drafts folder.
 
         Sent vs received is decided by the From header, which an unsent draft
         shares with sent mail, so drafts must be dropped before that split.
+        Any copy counts because Gmail also files drafts under All Mail; at
+        worst a sent message with a stale local Drafts copy is skipped.
         """
         if "draft" in msg.get("tags", []):
             return True
@@ -296,7 +298,7 @@ class TextExtractor:
             folder = parent.name.rsplit(".", 1)[-1].lower()
             return folder in draft_folders
 
-        return all(in_drafts_folder(f) for f in filenames)
+        return any(in_drafts_folder(f) for f in filenames)
 
     @staticmethod
     def _find_message_in_thread(data, target_id: str) -> Optional[dict]:

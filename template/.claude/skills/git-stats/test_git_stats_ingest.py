@@ -37,6 +37,15 @@ def test_agent_names_match_literally(tmp_path):
     assert [c["subject"] for c in found] == ["by bot"]
 
 
+def test_agent_email_matches_ignoring_case(tmp_path):
+    repo = _repo(tmp_path)
+    found = ingest.run_git_log(
+        repo, ["1+MY-BOT[bot]@users.noreply.github.com"], None, None,
+        fixed_strings=True, ignore_case=True,
+    )
+    assert [c["subject"] for c in found] == ["by bot"]
+
+
 def test_bracketed_name_as_regex_misses_the_bot(tmp_path):
     # Why agents need --fixed-strings: "[bot]" is a bracket expression.
     repo = _repo(tmp_path)
