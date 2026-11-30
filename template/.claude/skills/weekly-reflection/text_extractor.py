@@ -31,8 +31,14 @@ from vault_config import (
     tasks_db_path,
     browser_db_path,
     git_commits_db_path,
+    git_agents,
+    get_source,
     owner_name,
 )
+
+# Maildir folder names that hold unsent drafts. Matched case-insensitively against
+# the folder's last path or Maildir++ segment ("[Gmail]/Drafts", "INBOX.Drafts").
+DEFAULT_DRAFT_FOLDERS = ("drafts", "draft")
 
 
 @dataclass
@@ -81,6 +87,7 @@ class GitCommit:
     insertions: int
     deletions: int
     co_authors: List[str]
+    by_agent: bool = False  # authored by one of the owner's agents (vault.toml git `agents`)
 
 
 @dataclass
@@ -193,6 +200,10 @@ class TextExtractor:
             message_ids = json.loads(result.stdout)
             sent, received = [], []
             own_addresses = self._own_email_addresses()
+            email_cfg = get_source("email") or {}
+            draft_folders = {
+                f.lower() for f in email_cfg.get("draft_folders", DEFAULT_DRAFT_FOLDERS)
+            }
             name_lower = owner_name().lower()
 
             for msg_id in message_ids[:200]:
@@ -205,7 +216,7 @@ class TextExtractor:
                 # notmuch show returns the full thread tree; extract only
                 # the message matching our searched ID to avoid duplication.
                 msg = self._find_message_in_thread(json.loads(r.stdout), msg_id)
-                if not msg:
+                if not msg or self._is_draft(msg, draft_folders):
                     continue
                 headers = msg["headers"]
                 body = msg.get("body", [{}])
@@ -259,6 +270,30 @@ class TextExtractor:
                     line.strip().lower() for line in r.stdout.splitlines() if line.strip()
                 )
         return addresses
+
+    @staticmethod
+    def _is_draft(msg: dict, draft_folders) -> bool:
+        """True for an unsent draft: tagged ``draft``, or stored only in drafts folders.
+
+        Sent vs received is decided by the From header, which an unsent draft
+        shares with sent mail, so drafts must be dropped before that split.
+        """
+        if "draft" in msg.get("tags", []):
+            return True
+        filenames = msg.get("filename") or []
+        if isinstance(filenames, str):  # notmuch < 0.25 returns a single path
+            filenames = [filenames]
+        if not filenames:
+            return False
+
+        def in_drafts_folder(filename: str) -> bool:
+            parent = Path(filename).parent
+            if parent.name in ("cur", "new", "tmp"):
+                parent = parent.parent
+            folder = parent.name.rsplit(".", 1)[-1].lower()
+            return folder in draft_folders
+
+        return all(in_drafts_folder(f) for f in filenames)
 
     @staticmethod
     def _find_message_in_thread(data, target_id: str) -> Optional[dict]:
@@ -354,9 +389,10 @@ class TextExtractor:
 
         try:
             conn = sqlite3.connect(db)
+            agents = git_agents()
             rows = conn.execute(
                 "SELECT c.repo, c.subject, c.date, c.insertions, c.deletions, "
-                "  GROUP_CONCAT(ca.name, ', ') "
+                "  GROUP_CONCAT(ca.name, ', '), c.author_name, c.author_email "
                 "FROM commits c "
                 "LEFT JOIN co_authors ca ON c.hash = ca.commit_hash "
                 "WHERE DATE(c.date) >= ? "
@@ -369,12 +405,15 @@ class TextExtractor:
                     repo=r[0], subject=r[1], date=r[2],
                     insertions=r[3] or 0, deletions=r[4] or 0,
                     co_authors=[x.strip() for x in r[5].split(",")] if r[5] else [],
+                    # Same literal substring match git-stats uses for `agents`.
+                    by_agent=any(a in f"{r[6]} <{r[7]}>" for a in agents),
                 )
                 for r in rows
             ]
             conn.close()
             co_authored = sum(1 for c in commits if c.co_authors)
-            print(f"  ✓ {len(commits)} commits ({co_authored} co-authored)")
+            by_agent = sum(1 for c in commits if c.by_agent)
+            print(f"  ✓ {len(commits)} commits ({by_agent} by agents, {co_authored} co-authored)")
             return commits
         except Exception as e:
             print(f"  ⚠ Git extraction failed: {e}")

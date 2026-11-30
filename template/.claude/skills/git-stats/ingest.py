@@ -101,8 +101,14 @@ def run_git_log(
     authors: list[str],
     since: str | None,
     until: str | None,
+    fixed_strings: bool = False,
 ) -> list[dict[str, Any]]:
-    """Run git log for a repo and return parsed commit dicts."""
+    """Run git log for a repo and return parsed commit dicts.
+
+    ``authors`` are git ``--author`` patterns (regular expressions). With
+    ``fixed_strings`` they match literally, so bot names such as
+    ``my-bot[bot]`` don't turn into bracket expressions.
+    """
     commits = []
 
     for author in authors:
@@ -112,6 +118,8 @@ def run_git_log(
             f"--format={LOG_FORMAT}",
             "--shortstat",
         ]
+        if fixed_strings:
+            cmd.append("--fixed-strings")
         if since:
             cmd.append(f"--since={since}")
         if until:
@@ -260,13 +268,23 @@ def main() -> int:
     for scope in scopes:
         scope_path = expand(scope["path"])
         authors = scope.get("authors", [])
-        if not authors:
-            print(f"  Skipping scope {scope_path}: no authors configured")
+        agents = scope.get("agents", [])
+        if not authors and not agents:
+            print(f"  Skipping scope {scope_path}: no authors or agents configured")
             continue
 
         repos = find_repos(scope_path)
         for repo in repos:
             commits = run_git_log(repo, authors, since, until)
+            commits += run_git_log(repo, agents, since, until, fixed_strings=True)
+            # A commit can match more than one pattern; keep the first copy.
+            seen: set[str] = set()
+            unique = []
+            for c in commits:
+                if c["hash"] not in seen:
+                    seen.add(c["hash"])
+                    unique.append(c)
+            commits = unique
             if not commits:
                 continue
 

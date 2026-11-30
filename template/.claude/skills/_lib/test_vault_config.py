@@ -337,3 +337,14 @@ def test_database_and_state_paths_inside_notes_are_refused(tmp_path, monkeypatch
     with pytest.raises(vc.VaultConfigError):
         vc.state_dir()
     assert notes.exists()
+
+
+def test_git_agents_collects_across_scopes_without_duplicates(tmp_path, monkeypatch):
+    toml = (
+        '[vault]\nname = "A"\n\n[sources.git]\nenabled = true\n\n'
+        '[[sources.git.scopes]]\npath = "~/a"\nauthors = ["me@example.com"]\nagents = ["bot[bot]"]\n\n'
+        '[[sources.git.scopes]]\npath = "~/b"\nauthors = ["me@example.com"]\nagents = ["bot[bot]", "other-bot"]\n\n'
+        '[[sources.git.scopes]]\npath = "~/c"\nauthors = ["me@example.com"]\n'
+    )
+    monkeypatch.setenv(vc.ENV_VAR, str(_write(tmp_path, toml)))
+    assert vc.git_agents() == ["bot[bot]", "other-bot"]

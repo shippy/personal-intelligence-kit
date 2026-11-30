@@ -328,6 +328,22 @@ def git_scopes() -> list[dict[str, Any]]:
     return s.get("scopes", [])
 
 
+def git_agents() -> list[str]:
+    """Return the agent identities (bots acting for the owner) across all git scopes.
+
+    Each scope may list ``agents = [...]``: author strings such as
+    ``"my-bot[bot]"`` whose commits the owner directed but did not author.
+    git-stats ingests their commits alongside the owner's, and readers use this
+    list to label them as agent work.
+    """
+    agents: list[str] = []
+    for scope in git_scopes():
+        for agent in scope.get("agents", []):
+            if agent not in agents:
+                agents.append(agent)
+    return agents
+
+
 def tasks_source_dir() -> Optional[Path]:
     """Return the raw tasks data directory from vault.toml (for providers that dump files)."""
     s = get_source("tasks")
