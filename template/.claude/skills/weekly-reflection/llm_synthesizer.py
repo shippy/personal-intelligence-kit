@@ -124,6 +124,7 @@ Data source weighting:
 - **Email is a partial window only.** Most real communication happens elsewhere (Slack, messaging). Don't overweight email.
 - **Notes vault** notes are strong signals when modified recently — they represent processed thought.
 - **Git commits** show concrete output. Commit subjects reveal what was actually built. Repos with many commits reveal where energy went.
+  Commits marked [agent] were made by {name}'s AI agents on their behalf: count them as {name}'s directed work, not as another person's.
 
 Guidelines:
 - Be conversational and narrative, not statistical
@@ -219,9 +220,12 @@ and technical work."""
             for repo, commits in sorted(by_repo.items(), key=lambda x: -len(x[1])):
                 total_add = sum(c.insertions for c in commits)
                 total_del = sum(c.deletions for c in commits)
-                ctx += f"**{repo}** ({len(commits)} commits, +{total_add}/-{total_del}):\n"
+                n_agent = sum(1 for c in commits if c.by_agent)
+                agent_note = f", {n_agent} by agents" if n_agent else ""
+                ctx += f"**{repo}** ({len(commits)} commits{agent_note}, +{total_add}/-{total_del}):\n"
                 for c in commits[:15]:
-                    ctx += f"- {c.subject}\n"
+                    marker = "[agent] " if c.by_agent else ""
+                    ctx += f"- {marker}{c.subject}\n"
                 if len(commits) > 15:
                     ctx += f"- ... and {len(commits) - 15} more\n"
                 ctx += "\n"

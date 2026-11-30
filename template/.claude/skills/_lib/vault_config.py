@@ -328,6 +328,41 @@ def git_scopes() -> list[dict[str, Any]]:
     return s.get("scopes", [])
 
 
+def string_list(value: Any) -> list[str]:
+    """Normalize a config value to a list of non-empty strings.
+
+    A bare string becomes a one-item list (not a list of characters); anything
+    that isn't a string or list of strings is dropped.
+    """
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    return [v.strip() for v in value if isinstance(v, str) and v.strip()]
+
+
+def git_agents() -> list[str]:
+    """Return the agent identities (bots acting for the owner) across all git scopes.
+
+    Each scope may list ``agents = [...]``: exact author names or emails, such
+    as ``"my-bot[bot]"``, of bots that commit on the owner's behalf. git-stats
+    ingests their commits alongside the owner's, and readers use this list to
+    label them as agent work.
+    """
+    agents: list[str] = []
+    for scope in git_scopes():
+        for agent in string_list(scope.get("agents")):
+            if agent not in agents:
+                agents.append(agent)
+    return agents
+
+
+def is_git_agent(author_name: str, author_email: str, agents: list[str]) -> bool:
+    """True when a commit's author is exactly one of ``agents`` (name, or email ignoring case)."""
+    emails = {a.lower() for a in agents}
+    return author_name in agents or author_email.lower() in emails
+
+
 def tasks_source_dir() -> Optional[Path]:
     """Return the raw tasks data directory from vault.toml (for providers that dump files)."""
     s = get_source("tasks")

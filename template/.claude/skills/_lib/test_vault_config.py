@@ -337,3 +337,30 @@ def test_database_and_state_paths_inside_notes_are_refused(tmp_path, monkeypatch
     with pytest.raises(vc.VaultConfigError):
         vc.state_dir()
     assert notes.exists()
+
+
+def test_git_agents_collects_across_scopes_without_duplicates(tmp_path, monkeypatch):
+    toml = (
+        '[vault]\nname = "A"\n\n[sources.git]\nenabled = true\n\n'
+        '[[sources.git.scopes]]\npath = "~/a"\nauthors = ["me@example.com"]\nagents = ["bot[bot]"]\n\n'
+        '[[sources.git.scopes]]\npath = "~/b"\nauthors = ["me@example.com"]\nagents = ["bot[bot]", "other-bot"]\n\n'
+        '[[sources.git.scopes]]\npath = "~/c"\nauthors = ["me@example.com"]\n'
+    )
+    monkeypatch.setenv(vc.ENV_VAR, str(_write(tmp_path, toml)))
+    assert vc.git_agents() == ["bot[bot]", "other-bot"]
+
+
+def test_string_list_normalizes_scalars_and_junk():
+    assert vc.string_list("drafts") == ["drafts"]
+    assert vc.string_list(["a", "", "  ", 3, None, " b "]) == ["a", "b"]
+    assert vc.string_list(None) == []
+    assert vc.string_list({"a": 1}) == []
+
+
+def test_is_git_agent_is_exact():
+    agents = ["my-bot[bot]", "Bot@Example.com"]
+    assert vc.is_git_agent("my-bot[bot]", "x@y", agents)
+    assert vc.is_git_agent("Someone", "bot@example.com", agents)
+    assert not vc.is_git_agent("other-my-bot[bot]", "x@y", agents)
+    assert not vc.is_git_agent("my-bot", "x@y", ["bot"])
+    assert not vc.is_git_agent("anyone", "x@y", [])

@@ -36,6 +36,8 @@ from vault_config import (  # noqa: E402
     git_scopes,
     git_commits_db_path,
     expand,
+    is_git_agent,
+    string_list,
 )
 from activity import log_sync  # noqa: E402
 
@@ -101,8 +103,15 @@ def run_git_log(
     authors: list[str],
     since: str | None,
     until: str | None,
+    fixed_strings: bool = False,
+    ignore_case: bool = False,
 ) -> list[dict[str, Any]]:
-    """Run git log for a repo and return parsed commit dicts."""
+    """Run git log for a repo and return parsed commit dicts.
+
+    ``authors`` are git ``--author`` patterns (regular expressions). With
+    ``fixed_strings`` they match literally, so bot names such as
+    ``my-bot[bot]`` don't turn into bracket expressions.
+    """
     commits = []
 
     for author in authors:
@@ -112,6 +121,10 @@ def run_git_log(
             f"--format={LOG_FORMAT}",
             "--shortstat",
         ]
+        if fixed_strings:
+            cmd.append("--fixed-strings")
+        if ignore_case:
+            cmd.append("--regexp-ignore-case")
         if since:
             cmd.append(f"--since={since}")
         if until:
@@ -260,13 +273,29 @@ def main() -> int:
     for scope in scopes:
         scope_path = expand(scope["path"])
         authors = scope.get("authors", [])
-        if not authors:
-            print(f"  Skipping scope {scope_path}: no authors configured")
+        agents = string_list(scope.get("agents"))
+        if not authors and not agents:
+            print(f"  Skipping scope {scope_path}: no authors or agents configured")
             continue
 
         repos = find_repos(scope_path)
         for repo in repos:
             commits = run_git_log(repo, authors, since, until)
+            # --author is a substring match; keep only exact agent names or emails.
+            commits += [
+                c for c in run_git_log(
+                    repo, agents, since, until, fixed_strings=True, ignore_case=True
+                )
+                if is_git_agent(c["author_name"], c["author_email"], agents)
+            ]
+            # A commit can match more than one pattern; keep the first copy.
+            seen: set[str] = set()
+            unique = []
+            for c in commits:
+                if c["hash"] not in seen:
+                    seen.add(c["hash"])
+                    unique.append(c)
+            commits = unique
             if not commits:
                 continue
 

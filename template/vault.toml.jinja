@@ -33,6 +33,9 @@ drafts_path = "{{ drafts_path }}"
 enabled = true
 path = "{{ email_path }}"
 provider = "notmuch"  # mbsync + notmuch
+# Maildir folders holding unsent drafts, skipped by weekly-reflection (default: Drafts).
+# Add your localized name if it differs, e.g. ["drafts", "koncepty"].
+# draft_folders = ["drafts", "draft"]
 {%- endif %}
 
 {%- if enable_browser %}
@@ -72,6 +75,10 @@ enabled = true
 # [[sources.git.scopes]]
 # path = "~/Work"
 # authors = ["you@company.com"]
+#
+# agents: optional exact author names or emails of bots that commit on your behalf
+# (e.g. a GitHub App). Their commits are ingested and labelled as agent work.
+# agents = ["my-bot[bot]"]
 {%- endif %}
 
 {%- set out = '' if output_root in ['.', ''] else output_root ~ '/' %}
