@@ -33,7 +33,9 @@ from vault_config import (
     git_commits_db_path,
     git_agents,
     get_source,
+    is_git_agent,
     owner_name,
+    string_list,
 )
 
 # Maildir folder names that hold unsent drafts. Matched case-insensitively against
@@ -202,7 +204,8 @@ class TextExtractor:
             own_addresses = self._own_email_addresses()
             email_cfg = get_source("email") or {}
             draft_folders = {
-                f.lower() for f in email_cfg.get("draft_folders", DEFAULT_DRAFT_FOLDERS)
+                f.lower()
+                for f in string_list(email_cfg.get("draft_folders")) or DEFAULT_DRAFT_FOLDERS
             }
             name_lower = owner_name().lower()
 
@@ -405,8 +408,7 @@ class TextExtractor:
                     repo=r[0], subject=r[1], date=r[2],
                     insertions=r[3] or 0, deletions=r[4] or 0,
                     co_authors=[x.strip() for x in r[5].split(",")] if r[5] else [],
-                    # Same literal substring match git-stats uses for `agents`.
-                    by_agent=any(a in f"{r[6]} <{r[7]}>" for a in agents),
+                    by_agent=is_git_agent(r[6] or "", r[7] or "", agents),
                 )
                 for r in rows
             ]

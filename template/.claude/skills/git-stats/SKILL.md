@@ -36,7 +36,7 @@ authors = ["user@company.com"]
 
 `authors` are git `--author` patterns (regular expressions matched against `Name <email>`).
 
-A scope can also list `agents`: author names of bots that commit on your behalf, such as a GitHub App (`agents = ["my-bot[bot]"]`). They match literally, so brackets are safe. Their commits are ingested like yours; weekly-reflection labels them `[agent]` and counts them as your directed work. To query them, filter `commits.author_name` on those names.
+A scope can also list `agents`: exact author names or emails of bots that commit on your behalf, such as a GitHub App (`agents = ["my-bot[bot]"]`). Only an exact match counts, so `"bot"` does not pick up `my-bot[bot]`, and brackets are safe. Their commits are ingested like yours; weekly-reflection labels them `[agent]` and counts them as your directed work. To query them, filter `commits.author_name` on those names.
 
 ## Querying the Data
 

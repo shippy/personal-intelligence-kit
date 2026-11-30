@@ -36,6 +36,8 @@ from vault_config import (  # noqa: E402
     git_scopes,
     git_commits_db_path,
     expand,
+    is_git_agent,
+    string_list,
 )
 from activity import log_sync  # noqa: E402
 
@@ -268,7 +270,7 @@ def main() -> int:
     for scope in scopes:
         scope_path = expand(scope["path"])
         authors = scope.get("authors", [])
-        agents = scope.get("agents", [])
+        agents = string_list(scope.get("agents"))
         if not authors and not agents:
             print(f"  Skipping scope {scope_path}: no authors or agents configured")
             continue
@@ -276,7 +278,11 @@ def main() -> int:
         repos = find_repos(scope_path)
         for repo in repos:
             commits = run_git_log(repo, authors, since, until)
-            commits += run_git_log(repo, agents, since, until, fixed_strings=True)
+            # --author is a substring match; keep only exact agent names or emails.
+            commits += [
+                c for c in run_git_log(repo, agents, since, until, fixed_strings=True)
+                if is_git_agent(c["author_name"], c["author_email"], agents)
+            ]
             # A commit can match more than one pattern; keep the first copy.
             seen: set[str] = set()
             unique = []

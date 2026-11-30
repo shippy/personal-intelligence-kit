@@ -1,4 +1,5 @@
 import importlib.util
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -8,6 +9,7 @@ _spec = importlib.util.spec_from_file_location(
 )
 ingest = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ingest)
+import vault_config  # noqa: E402  (on sys.path once ingest is loaded)
 
 
 def _commit(repo: Path, name: str, email: str, message: str) -> None:
@@ -45,3 +47,27 @@ def test_authors_still_match_as_before(tmp_path):
     repo = _repo(tmp_path)
     found = ingest.run_git_log(repo, ["me@example.com"], None, None)
     assert [c["subject"] for c in found] == ["by hand"]
+
+
+def test_scope_agents_keep_only_exact_matches(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    _commit(repo, "not-my-bot[bot]", "2+x@users.noreply.github.com", "by lookalike")
+    db = tmp_path / "git-commits.db"
+    toml = tmp_path / "vault.toml"
+    toml.write_text(
+        '[vault]\nname = "A"\n\n[sources.git]\nenabled = true\n\n'
+        f'[[sources.git.scopes]]\npath = "{tmp_path}"\nauthors = []\n'
+        'agents = ["my-bot[bot]", ""]\n'
+    )
+    monkeypatch.setenv(vault_config.ENV_VAR, str(toml))
+    vault_config.clear_cache()
+    monkeypatch.setattr(ingest, "git_commits_db_path", lambda: db)
+    monkeypatch.setattr(ingest, "assert_writable", lambda p: p)
+    monkeypatch.setattr(ingest, "log_sync", lambda *a, **k: None)
+    monkeypatch.setattr("sys.argv", ["ingest.py", "--all"])
+    try:
+        assert ingest.main() == 0
+    finally:
+        vault_config.clear_cache()
+    subjects = [r[0] for r in sqlite3.connect(db).execute("SELECT subject FROM commits")]
+    assert subjects == ["by bot"]
